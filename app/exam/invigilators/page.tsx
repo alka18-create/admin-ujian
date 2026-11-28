@@ -111,11 +111,21 @@ export default function InvigilatorsPage() {
 
     return (
         <DashboardLayout title="Penugasan Pengawas">
-            <div className="max-w-5xl print:max-w-none print:w-full mx-auto space-y-4 print:space-y-0">
-                <div className="page-header print:hidden">
+            <div className="max-w-6xl print:max-w-none print:w-full mx-auto space-y-4 print:space-y-0">
+                <div className="page-header no-print print:hidden">
                     <div>
                         <h1 className="page-title">Penugasan Pengawas</h1>
-                        <p className="page-subtitle">Generate jadwal pengawas ujian secara otomatis</p>
+                        <p className="page-subtitle">Jadwal pengawas ujian dan rekap penugasan guru</p>
+                    </div>
+                </div>
+
+                <div className="card-glass p-4 no-print print:hidden flex flex-wrap items-end gap-3 justify-between">
+                    <div className="flex-1 min-w-[220px] max-w-sm">
+                        <label className="form-label">Pilih Konfigurasi Ujian</label>
+                        <select className="form-select" value={selectedConfig} onChange={e => setSelectedConfig(e.target.value)}>
+                            <option value="">-- Pilih Ujian --</option>
+                            {configs.map(c => <option key={c.id} value={c.id}>{c.name} {c.isActive ? "(Aktif)" : ""}</option>)}
+                        </select>
                     </div>
                     <button onClick={handleGenerate} disabled={generating || !selectedConfig} className="btn-success">
                         <Wand2 size={16} className={generating ? "animate-spin" : ""} />
@@ -123,22 +133,14 @@ export default function InvigilatorsPage() {
                     </button>
                 </div>
 
-                <div className="card-glass p-4 print:hidden">
-                    <label className="form-label">Pilih Konfigurasi Ujian</label>
-                    <select className="form-select max-w-sm" value={selectedConfig} onChange={e => setSelectedConfig(e.target.value)}>
-                        <option value="">-- Pilih Ujian --</option>
-                        {configs.map(c => <option key={c.id} value={c.id}>{c.name} {c.isActive ? "(Aktif)" : ""}</option>)}
-                    </select>
-                </div>
-
                 {error && (
-                    <div className="bg-red-500/10 border border-red-500/20 text-red-700 dark:text-red-400 text-sm px-4 py-3 rounded-xl flex items-center gap-2 print:hidden">
+                    <div className="no-print bg-red-500/10 border border-red-500/20 text-red-700 dark:text-red-400 text-sm px-4 py-3 rounded-xl flex items-center gap-2 print:hidden">
                         <AlertTriangle size={18} />
                         {error}
                     </div>
                 )}
                 {success && (
-                    <div className="bg-emerald-500/10 border border-emerald-500/20 text-emerald-700 dark:text-emerald-400 text-sm px-4 py-3 rounded-xl flex items-center gap-3 shadow-sm shadow-emerald-500/5 print:hidden">
+                    <div className="no-print bg-emerald-500/10 border border-emerald-500/20 text-emerald-700 dark:text-emerald-400 text-sm px-4 py-3 rounded-xl flex items-center gap-3 shadow-sm shadow-emerald-500/5 print:hidden">
                         <div className="w-8 h-8 rounded-full bg-emerald-500/20 flex items-center justify-center shrink-0">
                             <CheckCircle size={18} className="text-emerald-600 dark:text-emerald-400" />
                         </div>
@@ -147,9 +149,9 @@ export default function InvigilatorsPage() {
                 )}
 
                 {loading ? (
-                    <div className="flex items-center justify-center h-40 text-[var(--text-muted)] print:hidden"><Loader2 size={20} className="animate-spin mr-2" />Memuat...</div>
+                    <div className="no-print flex items-center justify-center h-40 text-[var(--text-muted)] print:hidden"><Loader2 size={20} className="animate-spin mr-2" />Memuat...</div>
                 ) : data.length === 0 ? (
-                    <div className="card-glass p-12 text-center text-[var(--text-muted)] print:hidden">
+                    <div className="no-print card-glass p-12 text-center text-[var(--text-muted)] print:hidden">
                         <UserCheck size={48} className="mx-auto mb-3 opacity-20" />
                         <p>Belum ada penugasan pengawas.</p>
                         <p className="text-xs mt-1 text-[var(--text-muted)]">Klik &quot;Generate Pengawas&quot; untuk membuat jadwal otomatis.</p>
@@ -157,7 +159,7 @@ export default function InvigilatorsPage() {
                 ) : (
                     <>
                         {/* Tab switcher */}
-                        <div className="flex gap-1 p-1 bg-[var(--bg-surface)]/50 rounded-lg border border-[var(--border)] w-fit print:hidden">
+                        <div className="no-print flex gap-1 p-1 bg-[var(--bg-surface)]/50 rounded-lg border border-[var(--border)] w-fit print:hidden">
                             <button
                                 onClick={() => setActiveTab("schedule")}
                                 className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition-all ${activeTab === "schedule" ? "bg-blue-600 text-white" : "text-[var(--text-muted)] hover:text-[var(--text-main)]"}`}
@@ -276,7 +278,7 @@ export default function InvigilatorsPage() {
                             return (
                                 <div className="space-y-4 print:space-y-0 invigilator-print-root">
                                     {/* Pengaturan Pengesahan & Aksi Cetak */}
-                                    <div className="card-glass p-3.5 flex flex-wrap items-end justify-between gap-3 print:hidden">
+                                    <div className="no-print card-glass p-3.5 flex flex-wrap items-end justify-between gap-3 print:hidden">
                                         <div className="flex flex-wrap items-end gap-3">
                                             <div>
                                                 <label className="block text-[11px] font-medium text-[var(--text-muted)] mb-1">Tempat Pengesahan</label>
@@ -336,16 +338,24 @@ export default function InvigilatorsPage() {
                                     {/* Lembar Jadwal Pengawas (Preview & Cetak 1 Lembar A4 Landscape) */}
                                     <div className="invigilator-sheet bg-white text-black rounded-xl border border-[var(--border)] shadow-sm p-5 overflow-x-auto print:overflow-visible print:shadow-none print:border-0 print:rounded-none print:p-0">
                                         <style>{`
+                                            .invigilator-inner {
+                                                width: fit-content;
+                                                min-width: 720px;
+                                                max-width: 100%;
+                                                margin: 0 auto;
+                                            }
                                             .invigilator-doc-table {
-                                                width: 100%;
+                                                width: auto;
+                                                margin: 0 auto;
                                                 border-collapse: collapse;
+                                                table-layout: auto;
                                                 font-family: "Calibri", "Segoe UI", Arial, sans-serif;
                                             }
                                             .invigilator-doc-table th,
                                             .invigilator-doc-table td {
                                                 border: 1px solid #000;
                                                 color: #000;
-                                                padding: 3px 4px;
+                                                padding: 3px 3px;
                                                 font-size: 11px;
                                                 line-height: 1.25;
                                             }
@@ -353,8 +363,22 @@ export default function InvigilatorsPage() {
                                                 background-color: #92d050;
                                                 font-weight: 700;
                                                 text-align: center;
-                                                padding: 5px 4px;
+                                                padding: 5px 3px;
                                                 font-size: 11.5px;
+                                            }
+                                            .invigilator-col-no {
+                                                width: 28px;
+                                                min-width: 28px;
+                                            }
+                                            .invigilator-col-date {
+                                                min-width: 162px;
+                                                padding-left: 10px !important;
+                                                padding-right: 10px !important;
+                                                white-space: nowrap;
+                                            }
+                                            .invigilator-col-room {
+                                                width: 32px;
+                                                min-width: 30px;
                                             }
                                             @media print {
                                                 @page { size: A4 landscape; margin: 7mm 8mm; }
@@ -366,7 +390,9 @@ export default function InvigilatorsPage() {
                                                     -webkit-print-color-adjust: exact !important;
                                                     print-color-adjust: exact !important;
                                                 }
-                                                nav, header, aside { display: none !important; }
+                                                nav, header, aside, .no-print, .page-header {
+                                                    display: none !important;
+                                                }
                                                 .invigilator-print-root {
                                                     width: 100% !important;
                                                 }
@@ -381,6 +407,12 @@ export default function InvigilatorsPage() {
                                                     break-inside: avoid !important;
                                                     page-break-inside: avoid !important;
                                                 }
+                                                .invigilator-inner {
+                                                    width: fit-content !important;
+                                                    min-width: 225mm !important;
+                                                    max-width: 100% !important;
+                                                    margin: 0 auto !important;
+                                                }
                                                 .invigilator-header {
                                                     margin-bottom: 3mm !important;
                                                 }
@@ -393,9 +425,10 @@ export default function InvigilatorsPage() {
                                                     line-height: 1.22 !important;
                                                 }
                                                 .invigilator-doc-table {
-                                                    width: 100% !important;
-                                                    min-width: 0 !important;
-                                                    table-layout: fixed !important;
+                                                    width: auto !important;
+                                                    max-width: 100% !important;
+                                                    margin: 0 auto !important;
+                                                    table-layout: auto !important;
                                                 }
                                                 .invigilator-doc-table th,
                                                 .invigilator-doc-table td {
@@ -410,8 +443,20 @@ export default function InvigilatorsPage() {
                                                     font-size: 8.5pt !important;
                                                     padding: 3px 2px !important;
                                                 }
-                                                .invigilator-col-no { width: 22px !important; }
-                                                .invigilator-col-date { width: 112px !important; }
+                                                .invigilator-col-no {
+                                                    width: 7.5mm !important;
+                                                    min-width: 7.5mm !important;
+                                                }
+                                                .invigilator-col-date {
+                                                    min-width: 43mm !important;
+                                                    padding-left: 7px !important;
+                                                    padding-right: 7px !important;
+                                                    white-space: nowrap !important;
+                                                }
+                                                .invigilator-col-room {
+                                                    width: 9.8mm !important;
+                                                    min-width: 8.5mm !important;
+                                                }
                                                 .invigilator-footer {
                                                     margin-top: 3.5mm !important;
                                                     gap: 4mm !important;
@@ -449,108 +494,110 @@ export default function InvigilatorsPage() {
                                             }
                                         `}</style>
 
-                                        {/* Header Dokumen: Logo + Judul Tengah */}
-                                        <div className="invigilator-header relative flex items-center justify-center mb-3 min-h-[56px]">
-                                            {school?.logo && (
-                                                // eslint-disable-next-line @next/next/no-img-element
-                                                <img
-                                                    src={school.logo}
-                                                    alt="Logo Madrasah"
-                                                    className="invigilator-logo absolute left-1 top-1/2 -translate-y-1/2 w-14 h-14 object-contain"
-                                                />
-                                            )}
-                                            <div className="invigilator-title text-center font-bold uppercase text-black leading-snug text-sm md:text-base px-16">
-                                                <div>{examTitle}</div>
-                                                <div>{schoolTitle}</div>
-                                                {yearTitle && <div>{yearTitle}</div>}
-                                            </div>
-                                        </div>
-
-                                        {/* Tabel Jadwal Pengawas (Hanya No, Hari/Tanggal merged, dan Kode Ruang) */}
-                                        <table className="invigilator-doc-table min-w-[780px] print:min-w-0">
-                                            <thead>
-                                                <tr>
-                                                    <th className="w-8 invigilator-col-no">No</th>
-                                                    <th className="w-40 invigilator-col-date">Hari / Tanggal</th>
-                                                    {uniqueRooms.map(r => (
-                                                        <th key={r.id} className="invigilator-col-room">
-                                                            {r.code}
-                                                        </th>
-                                                    ))}
-                                                </tr>
-                                            </thead>
-                                            <tbody>
-                                                {rows.map((row, idx) => (
-                                                    <tr key={row.scheduleId}>
-                                                        <td className="text-center">{idx + 1}</td>
-                                                        {dateRowSpans[idx] > 0 && (
-                                                            <td
-                                                                rowSpan={dateRowSpans[idx]}
-                                                                className="text-center align-middle whitespace-nowrap px-2"
-                                                            >
-                                                                {row.date}
-                                                            </td>
-                                                        )}
-                                                        {uniqueRooms.map(r => (
-                                                            <td key={r.id} className="text-center">
-                                                                {row.assignments[r.id] || "-"}
-                                                            </td>
-                                                        ))}
-                                                    </tr>
-                                                ))}
-                                            </tbody>
-                                        </table>
-
-                                        {/* Footer: Daftar Kode Guru (Kiri, 3 Kolom) + Pengesahan Kepala Madrasah (Kanan) */}
-                                        <div className="invigilator-footer mt-4 flex flex-col lg:flex-row print:flex-row items-start justify-between gap-6">
-                                            {/* Daftar Kode Guru */}
-                                            <div className="flex-1 min-w-0 w-full">
-                                                <div className="invigilator-legend-heading text-xs font-bold text-black mb-1.5 pl-6">
-                                                    Daftar Kode Guru
-                                                </div>
-                                                <div className="invigilator-legend-cols grid grid-cols-1 sm:grid-cols-3 print:grid-cols-3 gap-x-6 gap-y-0.5">
-                                                    {teacherColumns.map((col, colIdx) => (
-                                                        <div key={colIdx} className="space-y-0.5">
-                                                            {col.map(t => (
-                                                                <div key={t.id} className="invigilator-legend-row flex items-baseline gap-2 text-[11px] leading-tight text-black">
-                                                                    <span className="font-bold w-5 shrink-0 text-left">{t.code}</span>
-                                                                    <span className="truncate">{t.name}</span>
-                                                                </div>
-                                                            ))}
-                                                        </div>
-                                                    ))}
-                                                </div>
-                                            </div>
-
-                                            {/* Pengesahan Kepala Madrasah */}
-                                            <div className="invigilator-sign-block relative shrink-0 min-w-[215px] text-xs text-black leading-snug pt-1 pl-4">
-                                                {showStamp && school?.stamp && (
+                                        <div className="invigilator-inner">
+                                            {/* Header Dokumen: Logo + Judul Tengah */}
+                                            <div className="invigilator-header relative flex items-center justify-center mb-3 min-h-[56px]">
+                                                {school?.logo && (
                                                     // eslint-disable-next-line @next/next/no-img-element
                                                     <img
-                                                        src={school.stamp}
-                                                        alt="Stempel Madrasah"
-                                                        className="invigilator-stamp-img absolute -left-10 top-1 w-24 h-24 object-contain opacity-85 pointer-events-none"
+                                                        src={school.logo}
+                                                        alt="Logo Madrasah"
+                                                        className="invigilator-logo absolute left-1 top-1/2 -translate-y-1/2 w-14 h-14 object-contain"
                                                     />
                                                 )}
-                                                <div>
-                                                    {placeText.trim() ? `${placeText.trim()}, ` : ""}
-                                                    {dateText.trim()}
+                                                <div className="invigilator-title text-center font-bold uppercase text-black leading-snug text-sm md:text-base px-16">
+                                                    <div>{examTitle}</div>
+                                                    <div>{schoolTitle}</div>
+                                                    {yearTitle && <div>{yearTitle}</div>}
                                                 </div>
-                                                <div>Kepala</div>
+                                            </div>
 
-                                                <div className="invigilator-sign-space h-14 flex items-center relative">
-                                                    {showSignature && school?.signature && (
+                                            {/* Tabel Jadwal Pengawas (Hanya No, Hari/Tanggal merged, dan Kode Ruang) */}
+                                            <table className="invigilator-doc-table">
+                                                <thead>
+                                                    <tr>
+                                                        <th className="invigilator-col-no">No</th>
+                                                        <th className="invigilator-col-date">Hari / Tanggal</th>
+                                                        {uniqueRooms.map(r => (
+                                                            <th key={r.id} className="invigilator-col-room">
+                                                                {r.code}
+                                                            </th>
+                                                        ))}
+                                                    </tr>
+                                                </thead>
+                                                <tbody>
+                                                    {rows.map((row, idx) => (
+                                                        <tr key={row.scheduleId}>
+                                                            <td className="invigilator-col-no text-center">{idx + 1}</td>
+                                                            {dateRowSpans[idx] > 0 && (
+                                                                <td
+                                                                    rowSpan={dateRowSpans[idx]}
+                                                                    className="invigilator-col-date text-center align-middle whitespace-nowrap"
+                                                                >
+                                                                    {row.date}
+                                                                </td>
+                                                            )}
+                                                            {uniqueRooms.map(r => (
+                                                                <td key={r.id} className="invigilator-col-room text-center">
+                                                                    {row.assignments[r.id] || "-"}
+                                                                </td>
+                                                            ))}
+                                                        </tr>
+                                                    ))}
+                                                </tbody>
+                                            </table>
+
+                                            {/* Footer: Daftar Kode Guru (Kiri, 3 Kolom) + Pengesahan Kepala Madrasah (Kanan) */}
+                                            <div className="invigilator-footer mt-4 flex flex-col lg:flex-row print:flex-row items-start justify-between gap-6">
+                                                {/* Daftar Kode Guru */}
+                                                <div className="flex-1 min-w-0 w-full">
+                                                    <div className="invigilator-legend-heading text-xs font-bold text-black mb-1.5 pl-6">
+                                                        Daftar Kode Guru
+                                                    </div>
+                                                    <div className="invigilator-legend-cols grid grid-cols-1 sm:grid-cols-3 print:grid-cols-3 gap-x-6 gap-y-0.5">
+                                                        {teacherColumns.map((col, colIdx) => (
+                                                            <div key={colIdx} className="space-y-0.5">
+                                                                {col.map(t => (
+                                                                    <div key={t.id} className="invigilator-legend-row flex items-baseline gap-2 text-[11px] leading-tight text-black">
+                                                                        <span className="font-bold w-5 shrink-0 text-left">{t.code}</span>
+                                                                        <span className="truncate">{t.name}</span>
+                                                                    </div>
+                                                                ))}
+                                                            </div>
+                                                        ))}
+                                                    </div>
+                                                </div>
+
+                                                {/* Pengesahan Kepala Madrasah */}
+                                                <div className="invigilator-sign-block relative shrink-0 min-w-[215px] text-xs text-black leading-snug pt-1 pl-4">
+                                                    {showStamp && school?.stamp && (
                                                         // eslint-disable-next-line @next/next/no-img-element
                                                         <img
-                                                            src={school.signature}
-                                                            alt="Tanda Tangan Kepala Madrasah"
-                                                            className="invigilator-sign-img max-h-16 max-w-[140px] object-contain"
+                                                            src={school.stamp}
+                                                            alt="Stempel Madrasah"
+                                                            className="invigilator-stamp-img absolute -left-10 top-1 w-24 h-24 object-contain opacity-85 pointer-events-none"
                                                         />
                                                     )}
-                                                </div>
+                                                    <div>
+                                                        {placeText.trim() ? `${placeText.trim()}, ` : ""}
+                                                        {dateText.trim()}
+                                                    </div>
+                                                    <div>Kepala</div>
 
-                                                <div className="font-semibold">{headmasterName}</div>
-                                                {headmasterNipText && <div>{headmasterNipText}</div>}
+                                                    <div className="invigilator-sign-space h-14 flex items-center relative">
+                                                        {showSignature && school?.signature && (
+                                                            // eslint-disable-next-line @next/next/no-img-element
+                                                            <img
+                                                                src={school.signature}
+                                                                alt="Tanda Tangan Kepala Madrasah"
+                                                                className="invigilator-sign-img max-h-16 max-w-[140px] object-contain"
+                                                            />
+                                                        )}
+                                                    </div>
+
+                                                    <div className="font-semibold">{headmasterName}</div>
+                                                    {headmasterNipText && <div>{headmasterNipText}</div>}
+                                                </div>
                                             </div>
                                         </div>
                                     </div>
