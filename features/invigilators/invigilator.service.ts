@@ -197,7 +197,12 @@ export async function getInvigilatorsByConfig(examConfigId: string) {
     const invigilators = await prisma.invigilator.findMany({
         where: { examSchedule: { examConfigId } },
         include: { teacher: true, room: true, examSchedule: true },
-        orderBy: [{ examSchedule: { date: "asc" } }, { room: { code: "asc" } }],
+        orderBy: [
+            { examSchedule: { date: "asc" } },
+            { examSchedule: { session: "asc" } },
+            { examSchedule: { startTime: "asc" } },
+            { room: { code: "asc" } },
+        ],
     });
 
     const roomIds = Array.from(new Set(invigilators.map(i => i.roomId)));

@@ -168,6 +168,7 @@ export default function InvigilatorsPage() {
                             // 3. Group by schedule (Date + Time + Subject) -> Rows
                             const scheduleGroups = new Map<string, {
                                 scheduleId: string;
+                                rawDate: string;
                                 date: string;
                                 time: string;
                                 subject: string;
@@ -178,15 +179,13 @@ export default function InvigilatorsPage() {
                             data.forEach(d => {
                                 const schedKey = d.examSchedule.id || `${d.examSchedule.date}-${d.examSchedule.session}`;
                                 if (!scheduleGroups.has(schedKey)) {
-                                    // Extract time if format contains time, or just use session for now.
-                                    // The examSchedule in DB has startTime and endTime. If included in API, we can use it.
-                                    // For now we'll mock time based on session if not provided.
                                     const timeStr = d.examSchedule.startTime
                                         ? d.examSchedule.startTime
                                         : (d.examSchedule.session === 1 ? "07:30" : "10:00");
 
                                     scheduleGroups.set(schedKey, {
                                         scheduleId: schedKey,
+                                        rawDate: d.examSchedule.date,
                                         date: formatDate(d.examSchedule.date),
                                         time: timeStr,
                                         subject: d.examSchedule.subject,
@@ -197,7 +196,12 @@ export default function InvigilatorsPage() {
                                 scheduleGroups.get(schedKey)!.assignments[d.room.id] = d.teacher ? teacherCodeMap.get(d.teacher.name)! : "-";
                             });
 
-                            const rows = Array.from(scheduleGroups.values());
+                            const rows = Array.from(scheduleGroups.values()).sort((a, b) => {
+                                const dateDiff = new Date(a.rawDate).getTime() - new Date(b.rawDate).getTime();
+                                if (dateDiff !== 0) return dateDiff;
+                                if (a.session !== b.session) return a.session - b.session;
+                                return a.time.localeCompare(b.time);
+                            });
 
                             return (
                                 <div className="space-y-6">
