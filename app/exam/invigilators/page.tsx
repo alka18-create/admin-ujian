@@ -111,7 +111,7 @@ export default function InvigilatorsPage() {
 
     return (
         <DashboardLayout title="Penugasan Pengawas">
-            <div className="max-w-6xl print:max-w-none print:w-full mx-auto space-y-4 print:space-y-0">
+            <div className="max-w-7xl print:max-w-none print:w-full mx-auto space-y-4 print:space-y-0">
                 <div className="page-header no-print print:hidden">
                     <div>
                         <h1 className="page-title">Penugasan Pengawas</h1>
@@ -215,23 +215,28 @@ export default function InvigilatorsPage() {
                                 rawDate: string;
                                 date: string;
                                 time: string;
+                                timeRange: string;
                                 subject: string;
                                 session: number;
                                 assignments: Record<string, string>; // roomId -> teacher code
                             }>();
 
                             data.forEach(d => {
-                                const schedKey = d.examSchedule.id || `${d.examSchedule.date}-${d.examSchedule.session}`;
+                                const dateMs = new Date(d.examSchedule.date).getTime();
+                                const schedKey = `${dateMs}-${d.examSchedule.session}`;
                                 if (!scheduleGroups.has(schedKey)) {
-                                    const timeStr = d.examSchedule.startTime
+                                    const startStr = d.examSchedule.startTime
                                         ? d.examSchedule.startTime
                                         : (d.examSchedule.session === 1 ? "07:30" : "10:00");
+                                    const endStr = d.examSchedule.endTime || "";
+                                    const rangeStr = endStr ? `${startStr} - ${endStr}` : startStr;
 
                                     scheduleGroups.set(schedKey, {
                                         scheduleId: schedKey,
                                         rawDate: d.examSchedule.date,
                                         date: formatDate(d.examSchedule.date),
-                                        time: timeStr,
+                                        time: startStr,
+                                        timeRange: rangeStr,
                                         subject: d.examSchedule.subject,
                                         session: d.examSchedule.session,
                                         assignments: {}
@@ -335,18 +340,15 @@ export default function InvigilatorsPage() {
                                         </div>
                                     </div>
 
-                                    {/* Lembar Jadwal Pengawas (Preview & Cetak 1 Lembar A4 Landscape) */}
-                                    <div className="invigilator-sheet bg-white text-black rounded-xl border border-[var(--border)] shadow-sm p-5 overflow-x-auto print:overflow-visible print:shadow-none print:border-0 print:rounded-none print:p-0">
+                                    {/* Lembar Jadwal Pengawas (Preview & Cetak 1 Lembar Fit A4 Landscape) */}
+                                    <div className="invigilator-sheet bg-white text-black rounded-xl border border-[var(--border)] shadow-sm p-6 overflow-x-auto print:overflow-visible print:shadow-none print:border-0 print:rounded-none print:p-0">
                                         <style>{`
                                             .invigilator-inner {
-                                                width: fit-content;
-                                                min-width: 720px;
-                                                max-width: 100%;
-                                                margin: 0 auto;
+                                                width: 100%;
+                                                min-width: 860px;
                                             }
                                             .invigilator-doc-table {
-                                                width: auto;
-                                                margin: 0 auto;
+                                                width: 100%;
                                                 border-collapse: collapse;
                                                 table-layout: auto;
                                                 font-family: "Calibri", "Segoe UI", Arial, sans-serif;
@@ -355,33 +357,36 @@ export default function InvigilatorsPage() {
                                             .invigilator-doc-table td {
                                                 border: 1px solid #000;
                                                 color: #000;
-                                                padding: 3px 3px;
-                                                font-size: 11px;
+                                                padding: 4px 4px;
+                                                font-size: 12px;
                                                 line-height: 1.25;
                                             }
                                             .invigilator-doc-table thead th {
                                                 background-color: #92d050;
                                                 font-weight: 700;
                                                 text-align: center;
-                                                padding: 5px 3px;
-                                                font-size: 11.5px;
+                                                padding: 6px 4px;
+                                                font-size: 12.5px;
                                             }
                                             .invigilator-col-no {
-                                                width: 28px;
-                                                min-width: 28px;
+                                                width: 30px;
+                                                white-space: nowrap;
                                             }
                                             .invigilator-col-date {
-                                                min-width: 162px;
                                                 padding-left: 10px !important;
                                                 padding-right: 10px !important;
                                                 white-space: nowrap;
                                             }
+                                            .invigilator-col-time {
+                                                padding-left: 8px !important;
+                                                padding-right: 8px !important;
+                                                white-space: nowrap;
+                                            }
                                             .invigilator-col-room {
-                                                width: 32px;
-                                                min-width: 30px;
+                                                min-width: 32px;
                                             }
                                             @media print {
-                                                @page { size: A4 landscape; margin: 7mm 8mm; }
+                                                @page { size: A4 landscape; margin: 6mm 7mm; }
                                                 html, body {
                                                     background: #ffffff !important;
                                                     color: #000000 !important;
@@ -398,7 +403,7 @@ export default function InvigilatorsPage() {
                                                 }
                                                 .invigilator-sheet {
                                                     width: 100% !important;
-                                                    max-height: 196mm !important;
+                                                    max-height: 198mm !important;
                                                     overflow: hidden !important;
                                                     background: #ffffff !important;
                                                     color: #000000 !important;
@@ -408,87 +413,86 @@ export default function InvigilatorsPage() {
                                                     page-break-inside: avoid !important;
                                                 }
                                                 .invigilator-inner {
-                                                    width: fit-content !important;
-                                                    min-width: 225mm !important;
-                                                    max-width: 100% !important;
-                                                    margin: 0 auto !important;
+                                                    width: 100% !important;
+                                                    min-width: 0 !important;
                                                 }
                                                 .invigilator-header {
                                                     margin-bottom: 3mm !important;
                                                 }
                                                 .invigilator-logo {
-                                                    width: 14mm !important;
-                                                    height: 14mm !important;
+                                                    width: 16mm !important;
+                                                    height: 16mm !important;
                                                 }
                                                 .invigilator-title {
-                                                    font-size: 11.5pt !important;
+                                                    font-size: 12.5pt !important;
                                                     line-height: 1.22 !important;
                                                 }
                                                 .invigilator-doc-table {
-                                                    width: auto !important;
-                                                    max-width: 100% !important;
-                                                    margin: 0 auto !important;
+                                                    width: 100% !important;
                                                     table-layout: auto !important;
                                                 }
                                                 .invigilator-doc-table th,
                                                 .invigilator-doc-table td {
                                                     border: 1px solid #000 !important;
                                                     color: #000 !important;
-                                                    padding: 2px 2px !important;
-                                                    font-size: 8.5pt !important;
-                                                    line-height: 1.18 !important;
+                                                    padding: 2.6px 2px !important;
+                                                    font-size: 9.5pt !important;
+                                                    line-height: 1.2 !important;
                                                 }
                                                 .invigilator-doc-table thead th {
                                                     background-color: #92d050 !important;
-                                                    font-size: 8.5pt !important;
-                                                    padding: 3px 2px !important;
+                                                    font-size: 9.5pt !important;
+                                                    padding: 4px 2px !important;
                                                 }
                                                 .invigilator-col-no {
                                                     width: 7.5mm !important;
-                                                    min-width: 7.5mm !important;
+                                                    white-space: nowrap !important;
                                                 }
                                                 .invigilator-col-date {
-                                                    min-width: 43mm !important;
                                                     padding-left: 7px !important;
                                                     padding-right: 7px !important;
                                                     white-space: nowrap !important;
                                                 }
+                                                .invigilator-col-time {
+                                                    padding-left: 6px !important;
+                                                    padding-right: 6px !important;
+                                                    white-space: nowrap !important;
+                                                }
                                                 .invigilator-col-room {
-                                                    width: 9.8mm !important;
-                                                    min-width: 8.5mm !important;
+                                                    min-width: 0 !important;
                                                 }
                                                 .invigilator-footer {
-                                                    margin-top: 3.5mm !important;
-                                                    gap: 4mm !important;
+                                                    margin-top: 4mm !important;
+                                                    gap: 5mm !important;
                                                     break-inside: avoid !important;
                                                 }
                                                 .invigilator-legend-heading {
-                                                    font-size: 8.5pt !important;
+                                                    font-size: 9.5pt !important;
                                                     margin-bottom: 1.5mm !important;
                                                 }
                                                 .invigilator-legend-cols {
-                                                    gap: 4mm !important;
+                                                    gap: 5mm !important;
                                                 }
                                                 .invigilator-legend-row {
-                                                    font-size: 8pt !important;
-                                                    line-height: 1.28 !important;
+                                                    font-size: 9pt !important;
+                                                    line-height: 1.3 !important;
                                                 }
                                                 .invigilator-sign-block {
-                                                    font-size: 8.5pt !important;
-                                                    line-height: 1.25 !important;
-                                                    min-width: 56mm !important;
+                                                    font-size: 9.5pt !important;
+                                                    line-height: 1.28 !important;
+                                                    min-width: 60mm !important;
                                                 }
                                                 .invigilator-sign-space {
-                                                    height: 14mm !important;
+                                                    height: 15mm !important;
                                                 }
                                                 .invigilator-sign-img {
-                                                    max-height: 15mm !important;
-                                                    max-width: 38mm !important;
+                                                    max-height: 16mm !important;
+                                                    max-width: 42mm !important;
                                                 }
                                                 .invigilator-stamp-img {
-                                                    width: 24mm !important;
-                                                    height: 24mm !important;
-                                                    left: -13mm !important;
+                                                    width: 26mm !important;
+                                                    height: 26mm !important;
+                                                    left: -14mm !important;
                                                     top: 0mm !important;
                                                 }
                                             }
@@ -496,28 +500,29 @@ export default function InvigilatorsPage() {
 
                                         <div className="invigilator-inner">
                                             {/* Header Dokumen: Logo + Judul Tengah */}
-                                            <div className="invigilator-header relative flex items-center justify-center mb-3 min-h-[56px]">
+                                            <div className="invigilator-header relative flex items-center justify-center mb-3.5 min-h-[60px]">
                                                 {school?.logo && (
                                                     // eslint-disable-next-line @next/next/no-img-element
                                                     <img
                                                         src={school.logo}
                                                         alt="Logo Madrasah"
-                                                        className="invigilator-logo absolute left-1 top-1/2 -translate-y-1/2 w-14 h-14 object-contain"
+                                                        className="invigilator-logo absolute left-1 top-1/2 -translate-y-1/2 w-16 h-16 object-contain"
                                                     />
                                                 )}
-                                                <div className="invigilator-title text-center font-bold uppercase text-black leading-snug text-sm md:text-base px-16">
+                                                <div className="invigilator-title text-center font-bold uppercase text-black leading-snug text-base md:text-lg px-20">
                                                     <div>{examTitle}</div>
                                                     <div>{schoolTitle}</div>
                                                     {yearTitle && <div>{yearTitle}</div>}
                                                 </div>
                                             </div>
 
-                                            {/* Tabel Jadwal Pengawas (Hanya No, Hari/Tanggal merged, dan Kode Ruang) */}
+                                            {/* Tabel Jadwal Pengawas (No, Hari/Tanggal merged, Jam, dan Kode Ruang) */}
                                             <table className="invigilator-doc-table">
                                                 <thead>
                                                     <tr>
                                                         <th className="invigilator-col-no">No</th>
                                                         <th className="invigilator-col-date">Hari / Tanggal</th>
+                                                        <th className="invigilator-col-time">Jam</th>
                                                         {uniqueRooms.map(r => (
                                                             <th key={r.id} className="invigilator-col-room">
                                                                 {r.code}
@@ -537,6 +542,9 @@ export default function InvigilatorsPage() {
                                                                     {row.date}
                                                                 </td>
                                                             )}
+                                                            <td className="invigilator-col-time text-center whitespace-nowrap">
+                                                                {row.timeRange}
+                                                            </td>
                                                             {uniqueRooms.map(r => (
                                                                 <td key={r.id} className="invigilator-col-room text-center">
                                                                     {row.assignments[r.id] || "-"}
@@ -558,8 +566,8 @@ export default function InvigilatorsPage() {
                                                         {teacherColumns.map((col, colIdx) => (
                                                             <div key={colIdx} className="space-y-0.5">
                                                                 {col.map(t => (
-                                                                    <div key={t.id} className="invigilator-legend-row flex items-baseline gap-2 text-[11px] leading-tight text-black">
-                                                                        <span className="font-bold w-5 shrink-0 text-left">{t.code}</span>
+                                                                    <div key={t.id} className="invigilator-legend-row flex items-baseline gap-2 text-xs leading-snug text-black">
+                                                                        <span className="font-bold w-6 shrink-0 text-left">{t.code}</span>
                                                                         <span className="truncate">{t.name}</span>
                                                                     </div>
                                                                 ))}
@@ -569,7 +577,7 @@ export default function InvigilatorsPage() {
                                                 </div>
 
                                                 {/* Pengesahan Kepala Madrasah */}
-                                                <div className="invigilator-sign-block relative shrink-0 min-w-[215px] text-xs text-black leading-snug pt-1 pl-4">
+                                                <div className="invigilator-sign-block relative shrink-0 min-w-[230px] text-xs text-black leading-snug pt-1 pl-4">
                                                     {showStamp && school?.stamp && (
                                                         // eslint-disable-next-line @next/next/no-img-element
                                                         <img
@@ -590,7 +598,7 @@ export default function InvigilatorsPage() {
                                                             <img
                                                                 src={school.signature}
                                                                 alt="Tanda Tangan Kepala Madrasah"
-                                                                className="invigilator-sign-img max-h-16 max-w-[140px] object-contain"
+                                                                className="invigilator-sign-img max-h-16 max-w-[150px] object-contain"
                                                             />
                                                         )}
                                                     </div>
