@@ -2,10 +2,18 @@
 
 import { useEffect, useState, useCallback } from "react";
 import DashboardLayout from "@/components/layout/DashboardLayout";
-import { Wand2, Loader2, UserCheck, BarChart3, CheckCircle, AlertTriangle } from "lucide-react";
+import { Wand2, Loader2, UserCheck, BarChart3, CheckCircle, AlertTriangle, Printer } from "lucide-react";
 import { formatDate } from "@/utils/dateFormatter";
 
 type ExamConfig = { id: string; name: string; academicYear?: string; semester?: string; isActive: boolean };
+type SchoolIdentity = {
+    name: string;
+    logo: string | null;
+    headmasterName: string | null;
+    headmasterNip: string | null;
+    signature: string | null;
+    stamp: string | null;
+};
 type InvigilatorData = {
     id: string;
     teacher: { id: string; name: string; code: string | null };
@@ -17,9 +25,26 @@ type RecapItem = {
     count: number;
 };
 
+function formatIndonesianDate(date: Date): string {
+    const months = [
+        "Januari", "Februari", "Maret", "April", "Mei", "Juni",
+        "Juli", "Agustus", "September", "Oktober", "November", "Desember",
+    ];
+    return `${date.getDate()} ${months[date.getMonth()]} ${date.getFullYear()}`;
+}
+
+function formatNip(nip: string | null | undefined): string {
+    if (!nip) return "";
+    const trimmed = nip.trim();
+    if (!trimmed) return "";
+    if (/^nip\.?/i.test(trimmed)) return trimmed;
+    return `NIP. ${trimmed}`;
+}
+
 export default function InvigilatorsPage() {
     const [configs, setConfigs] = useState<ExamConfig[]>([]);
     const [selectedConfig, setSelectedConfig] = useState("");
+    const [school, setSchool] = useState<SchoolIdentity | null>(null);
     const [data, setData] = useState<InvigilatorData[]>([]);
     const [recap, setRecap] = useState<RecapItem[]>([]);
     const [loading, setLoading] = useState(false);
@@ -27,13 +52,23 @@ export default function InvigilatorsPage() {
     const [error, setError] = useState("");
     const [success, setSuccess] = useState("");
     const [activeTab, setActiveTab] = useState<"schedule" | "recap">("schedule");
+    const [placeText, setPlaceText] = useState("Ngawi");
+    const [dateText, setDateText] = useState(() => formatIndonesianDate(new Date()));
+    const [showSignature, setShowSignature] = useState(true);
+    const [showStamp, setShowStamp] = useState(true);
 
     useEffect(() => {
-        fetch("/api/schedule").then(r => r.json()).then(j => {
-            if (j.success) {
-                setConfigs(j.data);
-                const a = j.data.find((c: ExamConfig) => c.isActive);
+        Promise.all([
+            fetch("/api/schedule").then(r => r.json()).catch(() => null),
+            fetch("/api/school-identity").then(r => r.json()).catch(() => null),
+        ]).then(([schJson, idJson]) => {
+            if (schJson?.success) {
+                setConfigs(schJson.data);
+                const a = schJson.data.find((c: ExamConfig) => c.isActive);
                 if (a) setSelectedConfig(a.id);
+            }
+            if (idJson?.success && idJson.data) {
+                setSchool(idJson.data as SchoolIdentity);
             }
         });
     }, []);
@@ -143,30 +178,36 @@ export default function InvigilatorsPage() {
                             // 1. Get unique rooms and sort by code
                             const allRoomsMap = new Map<string, { id: string; code: string; name: string; classes?: string[] }>();
                             data.forEach(d => allRoomsMap.set(d.room.id, d.room));
-                            const uniqueRooms = Array.from(allRoomsMap.values()).sort((a, b) => a.code.localeCompare(b.code));
+                            const uniqueRooms = Array.from(allRoomsMap.values()).sort((a, b) => a.code.localeCompare(b.code, undefined, { numeric: true }));
 
-                            // 2. Extract Teacher Codes from the DB output.
-                            // To follow Master Data order (creation order), we'll sort them by ID or a proxy for creation.
-                            const teacherMap = new Map<string, { name: string; code: string }>();
+                            // 2. Extract unique teachers and sort ascending by numeric code
+                            const teacherMap = new Map<string, { id: string; name: string; code: string }>();
                             data.forEach(d => {
                                 if (d.teacher && !teacherMap.has(d.teacher.id)) {
-                                    teacherMap.set(d.teacher.id, { name: d.teacher.name, code: d.teacher.code || "-" });
+                                    teacherMap.set(d.teacher.id, { id: d.teacher.id, name: d.teacher.name, code: d.teacher.code || "-" });
                                 }
                             });
 
-                            // Sort unique teachers by their ID (proxy for creation order in CUID/Auto-inc)
-                            // or better yet, just follow the order they were inserted.
-                            const uniqueTeacherIds = Array.from(teacherMap.keys()).sort();
-                            const teacherCodeMap = new Map<string, string>(); // name -> code
-                            const uniqueTeachers: string[] = [];
-
-                            uniqueTeacherIds.forEach(id => {
-                                const t = teacherMap.get(id)!;
-                                uniqueTeachers.push(t.name);
-                                teacherCodeMap.set(t.name, t.code);
+                            const sortedTeachers = Array.from(teacherMap.values()).sort((a, b) => {
+                                const numA = parseInt(a.code, 10);
+                                const numB = parseInt(b.code, 10);
+                                if (!Number.isNaN(numA) && !Number.isNaN(numB) && numA !== numB) {
+                                    return numA - numB;
+                                }
+                                return a.code.localeCompare(b.code, undefined, { numeric: true });
                             });
 
-                            // 3. Group by schedule (Date + Time + Subject) -> Rows
+                            const teacherCodeById = new Map<string, string>();
+                            sortedTeachers.forEach(t => teacherCodeById.set(t.id, t.code));
+
+                            // Split teachers into 3 vertical columns (flowing top-to-bottom per column)
+                            const colCount = 3;
+                            const colSize = Math.ceil(sortedTeachers.length / colCount);
+                            const teacherColumns = Array.from({ length: colCount }, (_, colIdx) =>
+                                sortedTeachers.slice(colIdx * colSize, (colIdx + 1) * colSize)
+                            );
+
+                            // 3. Group by schedule (Date + Session) -> Rows
                             const scheduleGroups = new Map<string, {
                                 scheduleId: string;
                                 rawDate: string;
@@ -194,7 +235,9 @@ export default function InvigilatorsPage() {
                                         assignments: {}
                                     });
                                 }
-                                scheduleGroups.get(schedKey)!.assignments[d.room.id] = d.teacher ? teacherCodeMap.get(d.teacher.name)! : "-";
+                                scheduleGroups.get(schedKey)!.assignments[d.room.id] = d.teacher
+                                    ? (teacherCodeById.get(d.teacher.id) || "-")
+                                    : "-";
                             });
 
                             const rows = Array.from(scheduleGroups.values()).sort((a, b) => {
@@ -204,28 +247,120 @@ export default function InvigilatorsPage() {
                                 return a.time.localeCompare(b.time);
                             });
 
+                            // Compute rowSpan for merged "Hari / Tanggal" column
+                            const dateRowSpans: number[] = new Array(rows.length).fill(0);
+                            let i = 0;
+                            while (i < rows.length) {
+                                let j = i + 1;
+                                while (j < rows.length && rows[j].date === rows[i].date) {
+                                    j++;
+                                }
+                                dateRowSpans[i] = j - i;
+                                i = j;
+                            }
+
+                            const examTitle = (() => {
+                                if (!activeConfigObj) return "JADWAL PENGAWAS UJIAN";
+                                const nameUpper = activeConfigObj.name.trim().toUpperCase();
+                                const semUpper = (activeConfigObj.semester || "").trim().toUpperCase();
+                                const hasSemester = semUpper && !nameUpper.includes("SEMESTER");
+                                return `JADWAL PENGAWAS ${nameUpper}${hasSemester ? ` SEMESTER ${semUpper}` : ""}`;
+                            })();
+                            const schoolTitle = (school?.name || "MAN 3 NGAWI").trim().toUpperCase();
+                            const yearTitle = activeConfigObj?.academicYear
+                                ? `TAHUN PELAJARAN ${activeConfigObj.academicYear}`
+                                : "";
+                            const headmasterName = school?.headmasterName?.trim() || "Kepala Madrasah";
+                            const headmasterNipText = formatNip(school?.headmasterNip);
+
                             return (
-                                <div className="space-y-6 print:space-y-2 invigilator-print-root">
-                                    <div className="flex flex-col sm:flex-row justify-end gap-2 pr-2 md:pr-0 print:hidden">
-                                        <a
-                                            href={`/api/export/invigilators?examConfigId=${selectedConfig}`}
-                                            className="btn-success text-xs flex items-center gap-2 px-4 py-2"
-                                            target="_blank"
-                                        >
-                                            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" /></svg>
-                                            Export Excel
-                                        </a>
-                                        <button onClick={() => window.print()} className="btn-secondary text-xs flex items-center gap-2 px-4 py-2">
-                                            🖨 Cetak Jadwal (A4)
-                                        </button>
+                                <div className="space-y-4 print:space-y-0 invigilator-print-root">
+                                    {/* Pengaturan Pengesahan & Aksi Cetak */}
+                                    <div className="card-glass p-3.5 flex flex-wrap items-end justify-between gap-3 print:hidden">
+                                        <div className="flex flex-wrap items-end gap-3">
+                                            <div>
+                                                <label className="block text-[11px] font-medium text-[var(--text-muted)] mb-1">Tempat Pengesahan</label>
+                                                <input
+                                                    type="text"
+                                                    value={placeText}
+                                                    onChange={e => setPlaceText(e.target.value)}
+                                                    className="form-input text-xs py-1.5 w-32"
+                                                    placeholder="Ngawi"
+                                                />
+                                            </div>
+                                            <div>
+                                                <label className="block text-[11px] font-medium text-[var(--text-muted)] mb-1">Tanggal Pengesahan</label>
+                                                <input
+                                                    type="text"
+                                                    value={dateText}
+                                                    onChange={e => setDateText(e.target.value)}
+                                                    className="form-input text-xs py-1.5 w-44"
+                                                    placeholder="30 Desember 2026"
+                                                />
+                                            </div>
+                                            <label className="flex items-center gap-1.5 text-xs text-[var(--text-main)] pb-1.5 cursor-pointer select-none">
+                                                <input
+                                                    type="checkbox"
+                                                    checked={showSignature}
+                                                    onChange={e => setShowSignature(e.target.checked)}
+                                                    className="rounded"
+                                                />
+                                                TTD
+                                            </label>
+                                            <label className="flex items-center gap-1.5 text-xs text-[var(--text-main)] pb-1.5 cursor-pointer select-none">
+                                                <input
+                                                    type="checkbox"
+                                                    checked={showStamp}
+                                                    onChange={e => setShowStamp(e.target.checked)}
+                                                    className="rounded"
+                                                />
+                                                Stempel
+                                            </label>
+                                        </div>
+
+                                        <div className="flex flex-wrap items-center gap-2">
+                                            <a
+                                                href={`/api/export/invigilators?examConfigId=${selectedConfig}`}
+                                                className="btn-success text-xs flex items-center gap-2 px-4 py-2"
+                                                target="_blank"
+                                            >
+                                                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" /></svg>
+                                                Export Excel
+                                            </a>
+                                            <button onClick={() => window.print()} className="btn-primary text-xs flex items-center gap-2 px-4 py-2">
+                                                <Printer size={14} /> Cetak Jadwal (A4)
+                                            </button>
+                                        </div>
                                     </div>
-                                    <div className="card-glass overflow-x-auto print:overflow-visible print:shadow-none print:border-0 print:bg-white print:text-black">
+
+                                    {/* Lembar Jadwal Pengawas (Preview & Cetak 1 Lembar A4 Landscape) */}
+                                    <div className="invigilator-sheet bg-white text-black rounded-xl border border-[var(--border)] shadow-sm p-5 overflow-x-auto print:overflow-visible print:shadow-none print:border-0 print:rounded-none print:p-0">
                                         <style>{`
+                                            .invigilator-doc-table {
+                                                width: 100%;
+                                                border-collapse: collapse;
+                                                font-family: "Calibri", "Segoe UI", Arial, sans-serif;
+                                            }
+                                            .invigilator-doc-table th,
+                                            .invigilator-doc-table td {
+                                                border: 1px solid #000;
+                                                color: #000;
+                                                padding: 3px 4px;
+                                                font-size: 11px;
+                                                line-height: 1.25;
+                                            }
+                                            .invigilator-doc-table thead th {
+                                                background-color: #92d050;
+                                                font-weight: 700;
+                                                text-align: center;
+                                                padding: 5px 4px;
+                                                font-size: 11.5px;
+                                            }
                                             @media print {
-                                                @page { size: A4 landscape; margin: 6mm; }
+                                                @page { size: A4 landscape; margin: 7mm 8mm; }
                                                 html, body {
-                                                    background: white !important;
-                                                    color: black !important;
+                                                    background: #ffffff !important;
+                                                    color: #000000 !important;
                                                     margin: 0 !important;
                                                     padding: 0 !important;
                                                     -webkit-print-color-adjust: exact !important;
@@ -234,99 +369,112 @@ export default function InvigilatorsPage() {
                                                 nav, header, aside { display: none !important; }
                                                 .invigilator-print-root {
                                                     width: 100% !important;
+                                                }
+                                                .invigilator-sheet {
+                                                    width: 100% !important;
                                                     max-height: 196mm !important;
                                                     overflow: hidden !important;
+                                                    background: #ffffff !important;
+                                                    color: #000000 !important;
+                                                    padding: 0 !important;
+                                                    margin: 0 !important;
                                                     break-inside: avoid !important;
                                                     page-break-inside: avoid !important;
                                                 }
-                                                .invigilator-print-table {
+                                                .invigilator-header {
+                                                    margin-bottom: 3mm !important;
+                                                }
+                                                .invigilator-logo {
+                                                    width: 14mm !important;
+                                                    height: 14mm !important;
+                                                }
+                                                .invigilator-title {
+                                                    font-size: 11.5pt !important;
+                                                    line-height: 1.22 !important;
+                                                }
+                                                .invigilator-doc-table {
                                                     width: 100% !important;
                                                     min-width: 0 !important;
                                                     table-layout: fixed !important;
-                                                    border-collapse: collapse !important;
                                                 }
-                                                .invigilator-print-table th,
-                                                .invigilator-print-table td {
-                                                    border: 1px solid #222 !important;
-                                                    color: black !important;
-                                                    padding: 2.5px 2px !important;
-                                                    font-size: 8px !important;
-                                                    line-height: 1.15 !important;
-                                                    white-space: normal !important;
-                                                    word-break: break-word !important;
-                                                    text-transform: none !important;
-                                                    letter-spacing: 0 !important;
+                                                .invigilator-doc-table th,
+                                                .invigilator-doc-table td {
+                                                    border: 1px solid #000 !important;
+                                                    color: #000 !important;
+                                                    padding: 2px 2px !important;
+                                                    font-size: 8.5pt !important;
+                                                    line-height: 1.18 !important;
                                                 }
-                                                .invigilator-print-table th {
-                                                    background: #f0f0f0 !important;
-                                                    font-weight: 700 !important;
+                                                .invigilator-doc-table thead th {
+                                                    background-color: #92d050 !important;
+                                                    font-size: 8.5pt !important;
+                                                    padding: 3px 2px !important;
                                                 }
-                                                .invigilator-col-no { width: 18px !important; }
-                                                .invigilator-col-mapel { width: 76px !important; }
-                                                .invigilator-col-date { width: 68px !important; }
-                                                .invigilator-col-time { width: 32px !important; }
-                                                .invigilator-col-room { min-width: 0 !important; }
-                                                .invigilator-room-classes { font-size: 5.8px !important; line-height: 1.05 !important; margin-top: 1px !important; color: #333 !important; }
-                                                .invigilator-code-cell { font-size: 8.5px !important; font-weight: 700 !important; }
-                                                .invigilator-legend {
-                                                    border: 1px solid #222 !important;
-                                                    background: white !important;
-                                                    padding: 4px 6px !important;
-                                                    margin-top: 5px !important;
-                                                    border-radius: 3px !important;
+                                                .invigilator-col-no { width: 22px !important; }
+                                                .invigilator-col-date { width: 112px !important; }
+                                                .invigilator-footer {
+                                                    margin-top: 3.5mm !important;
+                                                    gap: 4mm !important;
                                                     break-inside: avoid !important;
                                                 }
-                                                .invigilator-legend-title {
-                                                    font-size: 8.5px !important;
-                                                    margin-bottom: 3px !important;
-                                                    padding-bottom: 2px !important;
-                                                    border-bottom: 1px solid #444 !important;
+                                                .invigilator-legend-heading {
+                                                    font-size: 8.5pt !important;
+                                                    margin-bottom: 1.5mm !important;
                                                 }
-                                                .invigilator-legend-grid {
-                                                    display: grid !important;
-                                                    grid-template-columns: repeat(6, minmax(0, 1fr)) !important;
-                                                    gap: 1.5px 6px !important;
-                                                    columns: auto !important;
+                                                .invigilator-legend-cols {
+                                                    gap: 4mm !important;
                                                 }
-                                                .invigilator-legend-item {
-                                                    font-size: 7.2px !important;
-                                                    line-height: 1.2 !important;
-                                                    margin-bottom: 0 !important;
-                                                    gap: 3px !important;
+                                                .invigilator-legend-row {
+                                                    font-size: 8pt !important;
+                                                    line-height: 1.28 !important;
+                                                }
+                                                .invigilator-sign-block {
+                                                    font-size: 8.5pt !important;
+                                                    line-height: 1.25 !important;
+                                                    min-width: 56mm !important;
+                                                }
+                                                .invigilator-sign-space {
+                                                    height: 14mm !important;
+                                                }
+                                                .invigilator-sign-img {
+                                                    max-height: 15mm !important;
+                                                    max-width: 38mm !important;
+                                                }
+                                                .invigilator-stamp-img {
+                                                    width: 24mm !important;
+                                                    height: 24mm !important;
+                                                    left: -13mm !important;
+                                                    top: 0mm !important;
                                                 }
                                             }
                                         `}</style>
 
-                                        <div className="hidden print:block mb-2 text-center">
-                                            <h2 className="text-sm font-bold uppercase tracking-wide">
-                                                JADWAL PENGAWAS UJIAN{activeConfigObj ? ` — ${activeConfigObj.name}` : ""}
-                                            </h2>
-                                            {activeConfigObj?.academicYear && (
-                                                <p className="text-[10px]">
-                                                    Tahun Ajaran {activeConfigObj.academicYear}
-                                                    {activeConfigObj.semester ? ` · Semester ${activeConfigObj.semester}` : ""}
-                                                </p>
+                                        {/* Header Dokumen: Logo + Judul Tengah */}
+                                        <div className="invigilator-header relative flex items-center justify-center mb-3 min-h-[56px]">
+                                            {school?.logo && (
+                                                // eslint-disable-next-line @next/next/no-img-element
+                                                <img
+                                                    src={school.logo}
+                                                    alt="Logo Madrasah"
+                                                    className="invigilator-logo absolute left-1 top-1/2 -translate-y-1/2 w-14 h-14 object-contain"
+                                                />
                                             )}
+                                            <div className="invigilator-title text-center font-bold uppercase text-black leading-snug text-sm md:text-base px-16">
+                                                <div>{examTitle}</div>
+                                                <div>{schoolTitle}</div>
+                                                {yearTitle && <div>{yearTitle}</div>}
+                                            </div>
                                         </div>
 
-                                        <table className="data-table invigilator-print-table min-w-full print:border-black">
+                                        {/* Tabel Jadwal Pengawas (Hanya No, Hari/Tanggal merged, dan Kode Ruang) */}
+                                        <table className="invigilator-doc-table min-w-[780px] print:min-w-0">
                                             <thead>
                                                 <tr>
-                                                    <th className="w-10 text-center invigilator-col-no">No</th>
-                                                    <th className="invigilator-col-mapel">Mata Pelajaran</th>
-                                                    <th className="invigilator-col-date">Hari / Tanggal</th>
-                                                    <th className="text-center invigilator-col-time">Waktu</th>
+                                                    <th className="w-8 invigilator-col-no">No</th>
+                                                    <th className="w-40 invigilator-col-date">Hari / Tanggal</th>
                                                     {uniqueRooms.map(r => (
-                                                        <th key={r.id} className="text-center min-w-[60px] invigilator-col-room">
-                                                            <div className="text-[10px] font-normal text-[var(--text-muted)] leading-tight print:hidden">
-                                                                {r.name}
-                                                            </div>
-                                                            <div className="mt-0.5 print:mt-0">{r.code}</div>
-                                                            {r.classes && r.classes.length > 0 && (
-                                                                <div className="invigilator-room-classes text-[9px] font-medium text-blue-500/80 dark:text-blue-400 capitalize mt-0.5 print:text-black leading-[1.1]">
-                                                                    {r.classes.join(", ")}
-                                                                </div>
-                                                            )}
+                                                        <th key={r.id} className="invigilator-col-room">
+                                                            {r.code}
                                                         </th>
                                                     ))}
                                                 </tr>
@@ -334,12 +482,17 @@ export default function InvigilatorsPage() {
                                             <tbody>
                                                 {rows.map((row, idx) => (
                                                     <tr key={row.scheduleId}>
-                                                        <td className="text-center text-[var(--text-muted)] print:text-black">{idx + 1}</td>
-                                                        <td className="font-medium text-[var(--text-main)] print:text-black">{row.subject}</td>
-                                                        <td className="text-[var(--text-main)] print:text-black">{row.date}</td>
-                                                        <td className="text-center text-[var(--text-muted)] print:text-black font-mono text-xs">{row.time}</td>
+                                                        <td className="text-center">{idx + 1}</td>
+                                                        {dateRowSpans[idx] > 0 && (
+                                                            <td
+                                                                rowSpan={dateRowSpans[idx]}
+                                                                className="text-center align-middle whitespace-nowrap px-2"
+                                                            >
+                                                                {row.date}
+                                                            </td>
+                                                        )}
                                                         {uniqueRooms.map(r => (
-                                                            <td key={r.id} className="invigilator-code-cell text-center font-bold text-blue-600 dark:text-blue-400 print:text-black">
+                                                            <td key={r.id} className="text-center">
                                                                 {row.assignments[r.id] || "-"}
                                                             </td>
                                                         ))}
@@ -347,20 +500,58 @@ export default function InvigilatorsPage() {
                                                 ))}
                                             </tbody>
                                         </table>
-                                    </div>
 
-                                    {/* Footer Legend */}
-                                    <div className="invigilator-legend card-glass p-4 print:shadow-none print:border-black">
-                                        <h3 className="invigilator-legend-title text-sm font-bold text-[var(--text-main)] print:text-black mb-3 border-b border-[var(--border)] print:border-black pb-2">
-                                            Daftar Kode Guru
-                                        </h3>
-                                        <div className="invigilator-legend-grid columns-2 md:columns-4 lg:columns-5 gap-4">
-                                            {uniqueTeachers.map(name => (
-                                                <div key={name} className="invigilator-legend-item flex gap-2 text-sm break-inside-avoid mb-2">
-                                                    <span className="font-mono font-bold text-blue-600 dark:text-blue-400 print:text-black shrink-0">{teacherCodeMap.get(name)}</span>
-                                                    <span className="text-[var(--text-main)] print:text-black truncate">{name}</span>
+                                        {/* Footer: Daftar Kode Guru (Kiri, 3 Kolom) + Pengesahan Kepala Madrasah (Kanan) */}
+                                        <div className="invigilator-footer mt-4 flex flex-col lg:flex-row print:flex-row items-start justify-between gap-6">
+                                            {/* Daftar Kode Guru */}
+                                            <div className="flex-1 min-w-0 w-full">
+                                                <div className="invigilator-legend-heading text-xs font-bold text-black mb-1.5 pl-6">
+                                                    Daftar Kode Guru
                                                 </div>
-                                            ))}
+                                                <div className="invigilator-legend-cols grid grid-cols-1 sm:grid-cols-3 print:grid-cols-3 gap-x-6 gap-y-0.5">
+                                                    {teacherColumns.map((col, colIdx) => (
+                                                        <div key={colIdx} className="space-y-0.5">
+                                                            {col.map(t => (
+                                                                <div key={t.id} className="invigilator-legend-row flex items-baseline gap-2 text-[11px] leading-tight text-black">
+                                                                    <span className="font-bold w-5 shrink-0 text-left">{t.code}</span>
+                                                                    <span className="truncate">{t.name}</span>
+                                                                </div>
+                                                            ))}
+                                                        </div>
+                                                    ))}
+                                                </div>
+                                            </div>
+
+                                            {/* Pengesahan Kepala Madrasah */}
+                                            <div className="invigilator-sign-block relative shrink-0 min-w-[215px] text-xs text-black leading-snug pt-1 pl-4">
+                                                {showStamp && school?.stamp && (
+                                                    // eslint-disable-next-line @next/next/no-img-element
+                                                    <img
+                                                        src={school.stamp}
+                                                        alt="Stempel Madrasah"
+                                                        className="invigilator-stamp-img absolute -left-10 top-1 w-24 h-24 object-contain opacity-85 pointer-events-none"
+                                                    />
+                                                )}
+                                                <div>
+                                                    {placeText.trim() ? `${placeText.trim()}, ` : ""}
+                                                    {dateText.trim()}
+                                                </div>
+                                                <div>Kepala</div>
+
+                                                <div className="invigilator-sign-space h-14 flex items-center relative">
+                                                    {showSignature && school?.signature && (
+                                                        // eslint-disable-next-line @next/next/no-img-element
+                                                        <img
+                                                            src={school.signature}
+                                                            alt="Tanda Tangan Kepala Madrasah"
+                                                            className="invigilator-sign-img max-h-16 max-w-[140px] object-contain"
+                                                        />
+                                                    )}
+                                                </div>
+
+                                                <div className="font-semibold">{headmasterName}</div>
+                                                {headmasterNipText && <div>{headmasterNipText}</div>}
+                                            </div>
                                         </div>
                                     </div>
                                 </div>
