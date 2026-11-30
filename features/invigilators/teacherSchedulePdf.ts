@@ -230,22 +230,20 @@ export async function generateTeacherSchedulePdf(params: {
         doc.setFontSize(8.3);
         doc.setTextColor(78, 96, 85);
         doc.text("NAMA PENGAWAS", marginX + 5.5, cardY + 7.4);
-        doc.text("KODE GURU", 101, cardY + 7.4);
-        doc.text("TOTAL SESI", 165, cardY + 7.4);
+        doc.text("KODE GURU", 145, cardY + 7.4);
 
         doc.setFont("helvetica", "bold");
         doc.setTextColor(20, 83, 45);
         let nameFontSize = 13;
         doc.setFontSize(nameFontSize);
-        while (nameFontSize > 9.5 && doc.getTextWidth(teacher.name) > 73) {
+        while (nameFontSize > 9.5 && doc.getTextWidth(teacher.name) > 115) {
             nameFontSize -= 0.5;
             doc.setFontSize(nameFontSize);
         }
         doc.text(teacher.name, marginX + 5.5, cardY + 14.3);
 
         doc.setFontSize(13);
-        doc.text(teacher.code, 101, cardY + 14.3);
-        doc.text(`${teacher.duties.length} Sesi`, 165, cardY + 14.3);
+        doc.text(teacher.code, 145, cardY + 14.3);
 
         // 6. Schedule table header
         let y = 73.5;

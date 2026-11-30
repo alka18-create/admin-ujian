@@ -925,7 +925,7 @@ export default function ExportPengawasPage() {
                                         <div className="h-[2px] bg-[#14532d] my-4" />
 
                                         <div className="rounded-lg bg-[#eef4f0] border border-[#d5e2d9] border-l-4 border-l-[#14532d] px-4 py-3.5 grid grid-cols-1 sm:grid-cols-12 gap-3 mb-5">
-                                            <div className="sm:col-span-6">
+                                            <div className="sm:col-span-8">
                                                 <p className="text-[10px] font-bold uppercase tracking-wider text-[#4e6055]">
                                                     Nama Pengawas
                                                 </p>
@@ -933,20 +933,12 @@ export default function ExportPengawasPage() {
                                                     {selectedTeacher.name}
                                                 </p>
                                             </div>
-                                            <div className="sm:col-span-3">
+                                            <div className="sm:col-span-4">
                                                 <p className="text-[10px] font-bold uppercase tracking-wider text-[#4e6055]">
                                                     Kode Guru
                                                 </p>
                                                 <p className="text-base font-bold text-[#14532d] mt-0.5">
                                                     {selectedTeacher.code}
-                                                </p>
-                                            </div>
-                                            <div className="sm:col-span-3">
-                                                <p className="text-[10px] font-bold uppercase tracking-wider text-[#4e6055]">
-                                                    Total Sesi
-                                                </p>
-                                                <p className="text-base font-bold text-[#14532d] mt-0.5">
-                                                    {selectedTeacher.duties.length} Sesi
                                                 </p>
                                             </div>
                                         </div>
