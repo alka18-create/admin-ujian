@@ -13,8 +13,20 @@ import {
     Users,
     CalendarDays,
     Search,
+    Link2,
+    Check,
+    ExternalLink,
 } from "lucide-react";
 import { formatDate } from "@/utils/dateFormatter";
+import {
+    buildExamLabels,
+    buildTeacherPdfFilename,
+    formatHeadmasterDisplay,
+    formatIndonesianShortDate,
+    generateTeacherSchedulePdf,
+    type TeacherDutyItem,
+    type TeacherGroup,
+} from "@/features/invigilators/teacherSchedulePdf";
 
 type ExamConfig = {
     id: string;
@@ -45,147 +57,6 @@ type InvigilatorRow = {
     };
 };
 
-type TeacherDutyItem = {
-    sessionKey: string;
-    rawDate: string;
-    dateLabel: string;
-    session: number;
-    startTime: string;
-    endTime: string;
-    timeRange: string;
-    roomCode: string;
-    roomName: string;
-};
-
-type TeacherGroup = {
-    id: string;
-    code: string;
-    name: string;
-    nip: string | null;
-    duties: TeacherDutyItem[];
-};
-
-const LOWERCASE_WORDS = new Set(["dan", "di", "ke", "dari", "untuk", "pada", "atau"]);
-
-function formatIndonesianShortDate(date: Date): string {
-    const months = [
-        "Januari", "Februari", "Maret", "April", "Mei", "Juni",
-        "Juli", "Agustus", "September", "Oktober", "November", "Desember",
-    ];
-    return `${date.getDate()} ${months[date.getMonth()]} ${date.getFullYear()}`;
-}
-
-function toSmartTitleCase(raw: string): string {
-    return raw
-        .trim()
-        .split(/\s+/)
-        .map((word, idx) => {
-            if (/^\(.*\)$/.test(word)) return word.toUpperCase();
-            if (/^[A-Z0-9]{2,5}$/.test(word) && !/^(DAN|DI|KE|PADA|DARI|SEMESTER|TAHUN|UJIAN|AKHIR|SUMATIF|PENILAIAN|TENGAH|MADRASAH|SEKOLAH|GANJIL|GENAP)$/.test(word)) {
-                return word;
-            }
-            const lower = word.toLowerCase();
-            if (idx > 0 && LOWERCASE_WORDS.has(lower)) return lower;
-            return lower.charAt(0).toUpperCase() + lower.slice(1);
-        })
-        .join(" ");
-}
-
-function formatHeadmasterDisplay(raw: string | null | undefined): string {
-    if (!raw || !raw.trim()) return "Kepala Madrasah";
-    const trimmed = raw.trim();
-    // Jika seluruhnya huruf kapital (mis. "MASRUKHIN, M.PD"), ubah ke format gelar yang rapi ("Masrukhin, M.Pd")
-    if (trimmed === trimmed.toUpperCase() && /[A-Z]/.test(trimmed)) {
-        const [namePart, ...titleParts] = trimmed.split(",");
-        const formattedName = namePart
-            .trim()
-            .split(/\s+/)
-            .map((w) => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase())
-            .join(" ");
-        if (titleParts.length === 0) return formattedName;
-        const formattedTitles = titleParts
-            .join(",")
-            .replace(/\bM\.PD\b/gi, "M.Pd")
-            .replace(/\bS\.PD\.I\b/gi, "S.Pd.I")
-            .replace(/\bS\.PD\b/gi, "S.Pd")
-            .replace(/\bS\.AG\b/gi, "S.Ag")
-            .replace(/\bM\.AG\b/gi, "M.Ag")
-            .replace(/\bM\.SI\b/gi, "M.Si")
-            .replace(/\bM\.PSI\b/gi, "M.Psi")
-            .replace(/\bS\.HUM\b/gi, "S.Hum")
-            .replace(/\bS\.SOS\.I\b/gi, "S.Sos.I")
-            .replace(/\bS\.SOS\b/gi, "S.Sos")
-            .replace(/\bDR\.\b/gi, "Dr.")
-            .replace(/\bDRS\.\b/gi, "Drs.")
-            .replace(/\bDRA\.\b/gi, "Dra.");
-        return `${formattedName},${formattedTitles}`;
-    }
-    return trimmed;
-}
-
-function buildExamLabels(config: ExamConfig | null) {
-    if (!config) {
-        return {
-            mainTitle: "Jadwal Pengawas Ujian",
-            semesterLabel: "Semester Ganjil",
-            shortExamLabel: "Ujian",
-            academicYear: "",
-        };
-    }
-
-    // Hilangkan embel-embel "Semester Ganjil/Genap" di ujung nama ujian agar tidak ganda dengan subjudul
-    const cleanedBase = config.name
-        .trim()
-        .replace(/\s*[-–—]?\s*semester\s+(ganjil|genap)\s*$/i, "")
-        .trim();
-
-    const baseTitle = toSmartTitleCase(cleanedBase || config.name);
-    const mainTitle = /^jadwal\s+pengawas/i.test(baseTitle)
-        ? baseTitle
-        : `Jadwal Pengawas ${baseTitle}`;
-
-    const semRaw = (config.semester || "").trim();
-    const semFormatted = semRaw
-        ? `Semester ${semRaw.charAt(0).toUpperCase()}${semRaw.slice(1).toLowerCase()}`
-        : "Semester Ganjil";
-
-    const acronymMatch = cleanedBase.match(/\(([A-Za-z0-9]{2,8})\)/);
-    const shortBase = acronymMatch ? acronymMatch[1].toUpperCase() : baseTitle;
-    const shortExamLabel = `${shortBase} ${semFormatted}`.trim();
-
-    return {
-        mainTitle,
-        semesterLabel: semFormatted,
-        shortExamLabel,
-        academicYear: config.academicYear || "",
-    };
-}
-
-function buildTeacherPdfFilename(code: string, name: string): string {
-    const cleanCode = (code || "00").replace(/[^A-Za-z0-9]/g, "");
-    const beforeComma = name.split(",")[0].trim();
-    const rawTokens = beforeComma
-        .replace(/^(Dra\.|Drs\.|Dr\.|Ir\.|Prof\.|H\.|Hj\.)\s+/i, "")
-        .split(/\s+/)
-        .filter(Boolean);
-
-    // Buang inisial 1 huruf di akhir (mis. "Agus Adi D." -> ["Agus", "Adi"])
-    const filteredTokens =
-        rawTokens.length > 2 && /^[A-Za-z]\.?$/.test(rawTokens[rawTokens.length - 1])
-            ? rawTokens.slice(0, 2)
-            : rawTokens.slice(0, 2);
-
-    const pascalName = filteredTokens
-        .map((t) => {
-            const clean = t.replace(/[^A-Za-z0-9]/g, "");
-            if (!clean) return "";
-            return clean.charAt(0).toUpperCase() + clean.slice(1).toLowerCase();
-        })
-        .join("");
-
-    return `JadwalPengawasKode${cleanCode}${pascalName || "Pengawas"}.pdf`;
-}
-
 export default function ExportPengawasPage() {
     const [configs, setConfigs] = useState<ExamConfig[]>([]);
     const [selectedConfig, setSelectedConfig] = useState("");
@@ -199,11 +70,17 @@ export default function ExportPengawasPage() {
     const [searchQuery, setSearchQuery] = useState("");
 
     const [exporting, setExporting] = useState<string | null>(null);
+    const [copiedKey, setCopiedKey] = useState<string | null>(null);
+    const [originUrl, setOriginUrl] = useState("");
+
     const [previewUrl, setPreviewUrl] = useState<string | null>(null);
     const [previewTitle, setPreviewTitle] = useState("Preview Jadwal Pengawas");
     const [previewFilename, setPreviewFilename] = useState("Jadwal_Pengawas.pdf");
 
     useEffect(() => {
+        if (typeof window !== "undefined") {
+            setOriginUrl(window.location.origin);
+        }
         Promise.all([
             fetch("/api/schedule").then((r) => r.json()).catch(() => null),
             fetch("/api/school-identity").then((r) => r.json()).catch(() => null),
@@ -241,6 +118,41 @@ export default function ExportPengawasPage() {
         fetchData();
     }, [selectedConfig, configs, fetchData]);
 
+    const buildPublicPortalUrl = useCallback(
+        (teacher?: TeacherGroup) => {
+            const base = originUrl ? `${originUrl}/jadwal-pengawas` : "/jadwal-pengawas";
+            const params = new URLSearchParams();
+            if (activeConfig && !activeConfig.isActive) {
+                params.set("ujian", activeConfig.id);
+            }
+            if (teacher) {
+                if (teacher.code && teacher.code !== "-") {
+                    params.set("kode", teacher.code);
+                } else {
+                    params.set("guru", teacher.id);
+                }
+            }
+            const qs = params.toString();
+            return qs ? `${base}?${qs}` : base;
+        },
+        [originUrl, activeConfig]
+    );
+
+    const handleCopyLink = async (key: string, url: string) => {
+        try {
+            const fullUrl = url.startsWith("http")
+                ? url
+                : `${window.location.origin}${url}`;
+            await navigator.clipboard.writeText(fullUrl);
+            setCopiedKey(key);
+            setTimeout(() => {
+                setCopiedKey((prev) => (prev === key ? null : prev));
+            }, 2200);
+        } catch {
+            alert("Gagal menyalin link ke clipboard");
+        }
+    };
+
     // Group data by date -> session (untuk tab Semua Sesi)
     const grouped = useMemo(() => {
         return data.reduce<Record<string, Record<number, InvigilatorRow[]>>>((acc, row) => {
@@ -255,13 +167,16 @@ export default function ExportPengawasPage() {
 
     // Group data per guru (deduplikasi sesi paralel pada tanggal + sesi yang sama)
     const teacherGroups = useMemo<TeacherGroup[]>(() => {
-        const map = new Map<string, {
-            id: string;
-            code: string;
-            name: string;
-            nip: string | null;
-            dutyMap: Map<string, TeacherDutyItem>;
-        }>();
+        const map = new Map<
+            string,
+            {
+                id: string;
+                code: string;
+                name: string;
+                nip: string | null;
+                dutyMap: Map<string, TeacherDutyItem>;
+            }
+        >();
 
         for (const row of data) {
             if (!row.teacher) continue;
@@ -279,7 +194,9 @@ export default function ExportPengawasPage() {
             const dateMs = new Date(row.examSchedule.date).getTime();
             const sessionKey = `${dateMs}-${row.examSchedule.session}`;
             if (!entry.dutyMap.has(sessionKey)) {
-                const start = row.examSchedule.startTime || (row.examSchedule.session === 1 ? "07:00" : "09:30");
+                const start =
+                    row.examSchedule.startTime ||
+                    (row.examSchedule.session === 1 ? "07:00" : "09:30");
                 const end = row.examSchedule.endTime || "";
                 entry.dutyMap.set(sessionKey, {
                     sessionKey,
@@ -320,7 +237,6 @@ export default function ExportPengawasPage() {
         return list;
     }, [data]);
 
-    // Pilih guru pertama secara default ketika daftar guru tersedia
     useEffect(() => {
         if (teacherGroups.length === 0) {
             // eslint-disable-next-line react-hooks/set-state-in-effect -- reset selected teacher when list becomes empty
@@ -360,191 +276,6 @@ export default function ExportPengawasPage() {
         [school]
     );
 
-    /**
-     * Render halaman PDF jadwal pengawas per guru sesuai template JadwalPengawasKode15AgusAdi.pdf
-     */
-    const renderTeacherScheduleToDoc = async (teachersToRender: TeacherGroup[]) => {
-        const { default: jsPDF } = await import("jspdf");
-        const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
-        const marginX = 18;
-        const contentW = 174; // 210 - 36
-        const rightX = marginX + contentW; // 192
-        const printedDateStr = formatIndonesianShortDate(new Date());
-
-        teachersToRender.forEach((teacher, pageIdx) => {
-            if (pageIdx > 0) doc.addPage();
-
-            // 1. Eyebrow: MAN 3 NGAWI • TAHUN PELAJARAN 2026/2027
-            doc.setFont("helvetica", "bold");
-            doc.setFontSize(9.5);
-            doc.setTextColor(20, 83, 45);
-            const leftEyebrow = schoolNameUpper;
-            doc.text(leftEyebrow, marginX, 21);
-
-            if (examLabels.academicYear) {
-                const wLeft = doc.getTextWidth(leftEyebrow);
-                const dotX = marginX + wLeft + 2.4;
-                doc.setFillColor(20, 83, 45);
-                doc.circle(dotX, 19.85, 0.55, "F");
-                doc.text(`TAHUN PELAJARAN ${examLabels.academicYear.toUpperCase()}`, dotX + 2.4, 21);
-            }
-
-            // 2. Main Title: Jadwal Pengawas Sumatif Akhir Semester (SAS)
-            doc.setFont("helvetica", "bold");
-            let titleFontSize = 19.5;
-            doc.setFontSize(titleFontSize);
-            while (titleFontSize > 13 && doc.getTextWidth(examLabels.mainTitle) > contentW) {
-                titleFontSize -= 0.5;
-                doc.setFontSize(titleFontSize);
-            }
-            doc.setTextColor(20, 83, 45);
-            doc.text(examLabels.mainTitle, marginX, 30.5);
-
-            // 3. Subtitle: Semester Ganjil — Rekapitulasi Khusus Pengawas Kode 15
-            doc.setFont("helvetica", "normal");
-            doc.setFontSize(10.5);
-            doc.setTextColor(75, 85, 99);
-            const subLeft = examLabels.semesterLabel;
-            doc.text(subLeft, marginX, 38.2);
-            const subLeftW = doc.getTextWidth(subLeft);
-            // Gambar garis em-dash secara vektor agar tidak terkendala encoding font
-            doc.setDrawColor(75, 85, 99);
-            doc.setLineWidth(0.32);
-            const dashStart = marginX + subLeftW + 1.8;
-            doc.line(dashStart, 37.0, dashStart + 3.8, 37.0);
-            doc.text(`Rekapitulasi Khusus Pengawas Kode ${teacher.code}`, dashStart + 5.6, 38.2);
-
-            // 4. Garis pemisah hijau tua
-            doc.setDrawColor(20, 83, 45);
-            doc.setLineWidth(0.6);
-            doc.line(marginX, 43.8, rightX, 43.8);
-
-            // 5. Kartu Ringkasan Guru
-            const cardY = 48.8;
-            const cardH = 19.5;
-            doc.setFillColor(238, 244, 240);
-            doc.setDrawColor(213, 226, 217);
-            doc.setLineWidth(0.28);
-            doc.roundedRect(marginX, cardY, contentW, cardH, 1.8, 1.8, "FD");
-
-            // Aksen garis vertikal kiri hijau tua pada kartu
-            doc.setFillColor(20, 83, 45);
-            doc.roundedRect(marginX, cardY, 3.0, cardH, 1.8, 1.8, "F");
-            doc.setFillColor(238, 244, 240);
-            doc.rect(marginX + 1.4, cardY + 0.15, 2.0, cardH - 0.3, "F");
-
-            // Label Kartu
-            doc.setFont("helvetica", "bold");
-            doc.setFontSize(8.3);
-            doc.setTextColor(78, 96, 85);
-            doc.text("NAMA PENGAWAS", marginX + 5.5, cardY + 7.4);
-            doc.text("KODE GURU", 101, cardY + 7.4);
-            doc.text("TOTAL SESI", 165, cardY + 7.4);
-
-            // Nilai Kartu
-            doc.setFont("helvetica", "bold");
-            doc.setTextColor(20, 83, 45);
-            let nameFontSize = 13;
-            doc.setFontSize(nameFontSize);
-            while (nameFontSize > 9.5 && doc.getTextWidth(teacher.name) > 73) {
-                nameFontSize -= 0.5;
-                doc.setFontSize(nameFontSize);
-            }
-            doc.text(teacher.name, marginX + 5.5, cardY + 14.3);
-
-            doc.setFontSize(13);
-            doc.text(teacher.code, 101, cardY + 14.3);
-            doc.text(`${teacher.duties.length} Sesi`, 165, cardY + 14.3);
-
-            // 6. Header Tabel Jadwal
-            let y = 73.5;
-            const headerH = 10.8;
-            doc.setFillColor(20, 83, 45);
-            doc.rect(marginX, y, contentW, headerH, "F");
-
-            doc.setFont("helvetica", "bold");
-            doc.setFontSize(9.5);
-            doc.setTextColor(255, 255, 255);
-            const colNoCenterX = 26.5;
-            const colDateX = 38.5;
-            const colTimeX = 112;
-            const colRoomCenterX = 175.5;
-
-            doc.text("No", colNoCenterX, y + 6.8, { align: "center" });
-            doc.text("Hari / Tanggal", colDateX, y + 6.8);
-            doc.text("Jam", colTimeX, y + 6.8);
-            doc.text("Ruang", colRoomCenterX, y + 6.8, { align: "center" });
-
-            y += headerH;
-
-            // Tinggi baris otomatis menyesuaikan jumlah sesi agar tetap muat 1 halaman A4
-            const dutyCount = Math.max(teacher.duties.length, 1);
-            const maxTableBodyH = 182; // 84.3 + 182 = 266.3mm (menyisakan ruang aman untuk footer)
-            const rowH = dutyCount <= 13 ? 12.2 : Math.max(8.5, Math.min(12.2, maxTableBodyH / dutyCount));
-            const rowFontSize = rowH < 10 ? 9 : 10;
-
-            teacher.duties.forEach((duty, idx) => {
-                // Jika melebihi batas halaman (mis. > 21 sesi), buat halaman lanjutan
-                if (y + rowH > 276) {
-                    doc.addPage();
-                    y = 20;
-                }
-
-                // Zebra striping pada baris genap (baris ke-2, ke-4, dst.)
-                if (idx % 2 === 1) {
-                    doc.setFillColor(242, 247, 244);
-                    doc.rect(marginX, y, contentW, rowH, "F");
-                }
-
-                // Garis bawah baris
-                doc.setDrawColor(198, 212, 203);
-                doc.setLineWidth(0.28);
-                doc.line(marginX, y + rowH, rightX, y + rowH);
-
-                const textY = y + rowH * 0.62;
-                doc.setFont("helvetica", "normal");
-                doc.setFontSize(rowFontSize);
-                doc.setTextColor(31, 41, 55);
-
-                doc.text(String(idx + 1), colNoCenterX, textY, { align: "center" });
-                doc.text(duty.dateLabel, colDateX, textY);
-                doc.text(duty.timeRange, colTimeX, textY);
-
-                // Badge Ruang (pill hijau muda)
-                const badgeW = 13.8;
-                const badgeH = Math.min(7.2, rowH - 2.2);
-                const badgeX = colRoomCenterX - badgeW / 2;
-                const badgeY = y + (rowH - badgeH) / 2;
-
-                doc.setFillColor(220, 239, 226);
-                doc.setDrawColor(185, 220, 197);
-                doc.setLineWidth(0.25);
-                doc.roundedRect(badgeX, badgeY, badgeW, badgeH, 1.4, 1.4, "FD");
-
-                doc.setFont("helvetica", "bold");
-                doc.setFontSize(rowFontSize - 0.5);
-                doc.setTextColor(20, 83, 45);
-                doc.text(duty.roomCode, colRoomCenterX, badgeY + badgeH * 0.68, { align: "center" });
-
-                y += rowH;
-            });
-
-            // 7. Footer: Sumber (Kiri) & Kepala Madrasah (Kanan)
-            const footerY = Math.min(284, y + 7.5);
-            doc.setFont("helvetica", "normal");
-            doc.setFontSize(8.3);
-            doc.setTextColor(82, 96, 109);
-
-            const sourceText = `Sumber: Jadwal Pengawas ${examLabels.shortExamLabel} ${schoolNameTitle} (${printedDateStr})`;
-            const headmasterText = `Kepala: ${headmasterDisplay}`;
-
-            doc.text(sourceText, marginX, footerY);
-            doc.text(headmasterText, rightX, footerY, { align: "right" });
-        });
-
-        return doc;
-    };
-
     const handleExportSingleTeacherPDF = async (
         teacher: TeacherGroup,
         action: "download" | "preview" = "download"
@@ -552,7 +283,12 @@ export default function ExportPengawasPage() {
         const key = `${action}-${teacher.id}`;
         setExporting(key);
         try {
-            const doc = await renderTeacherScheduleToDoc([teacher]);
+            const doc = await generateTeacherSchedulePdf({
+                teachers: [teacher],
+                config: activeConfig,
+                schoolName: school?.name,
+                headmasterName: school?.headmasterName,
+            });
             const filename = buildTeacherPdfFilename(teacher.code, teacher.name);
 
             if (action === "download") {
@@ -577,7 +313,12 @@ export default function ExportPengawasPage() {
         const key = `all-teachers-${action}`;
         setExporting(key);
         try {
-            const doc = await renderTeacherScheduleToDoc(teacherGroups);
+            const doc = await generateTeacherSchedulePdf({
+                teachers: teacherGroups,
+                config: activeConfig,
+                schoolName: school?.name,
+                headmasterName: school?.headmasterName,
+            });
             const cleanYear = (activeConfig?.academicYear || "Semua").replace(/[^A-Za-z0-9]/g, "-");
             const filename = `JadwalPengawas_PerGuru_Semua_${cleanYear}.pdf`;
 
@@ -598,7 +339,6 @@ export default function ExportPengawasPage() {
         }
     };
 
-    // Export PDF per Hari / Sesi (mode lama tetap dipertahankan)
     const handleExportSessionPDF = async (action: "download" | "preview" = "download") => {
         if (data.length === 0) return;
         setExporting(action === "preview" ? "session-preview" : "session-pdf");
@@ -793,6 +533,8 @@ export default function ExportPengawasPage() {
         }
     };
 
+    const generalPortalUrl = buildPublicPortalUrl();
+
     return (
         <DashboardLayout title="Export Jadwal Pengawas">
             <div className="max-w-7xl mx-auto space-y-4">
@@ -884,9 +626,13 @@ export default function ExportPengawasPage() {
                             <Users size={15} />
                             Export Per Guru
                             {teacherGroups.length > 0 && (
-                                <span className={`px-1.5 py-0.5 rounded text-[10px] ${
-                                    viewMode === "teacher" ? "bg-white/20 text-white" : "bg-[var(--bg-surface)] text-[var(--text-muted)]"
-                                }`}>
+                                <span
+                                    className={`px-1.5 py-0.5 rounded text-[10px] ${
+                                        viewMode === "teacher"
+                                            ? "bg-white/20 text-white"
+                                            : "bg-[var(--bg-surface)] text-[var(--text-muted)]"
+                                    }`}
+                                >
                                     {teacherGroups.length}
                                 </span>
                             )}
@@ -905,6 +651,53 @@ export default function ExportPengawasPage() {
                         </button>
                     </div>
                 </div>
+
+                {/* Kartu Link Publik untuk Guru Tanpa Login */}
+                {viewMode === "teacher" && teacherGroups.length > 0 && (
+                    <div className="card-glass p-4 border-l-4 border-l-[#14532d] flex flex-col md:flex-row md:items-center justify-between gap-3">
+                        <div className="min-w-0">
+                            <p className="text-xs font-bold text-[var(--text-main)] flex items-center gap-1.5">
+                                <Link2 size={15} className="text-emerald-600 shrink-0" />
+                                Link Publik Guru (Tanpa Login)
+                            </p>
+                            <p className="text-xs text-[var(--text-muted)] mt-0.5">
+                                Bagikan link ini ke grup guru agar masing-masing pengawas bisa cek jadwal &amp; unduh PDF mandiri:
+                            </p>
+                            <p className="font-mono text-xs text-emerald-700 dark:text-emerald-400 mt-1 truncate">
+                                {generalPortalUrl}
+                            </p>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-2 shrink-0">
+                            <button
+                                type="button"
+                                onClick={() => handleCopyLink("general", generalPortalUrl)}
+                                className="btn-secondary text-xs py-2 px-3.5"
+                            >
+                                {copiedKey === "general" ? (
+                                    <>
+                                        <Check size={14} className="text-emerald-600" />
+                                        Link Tersalin!
+                                    </>
+                                ) : (
+                                    <>
+                                        <Link2 size={14} />
+                                        Salin Link Umum
+                                    </>
+                                )}
+                            </button>
+                            <a
+                                href={generalPortalUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="px-3.5 py-2 rounded-[var(--radius-sm)] bg-[#14532d] hover:bg-[#166534] text-white text-xs font-semibold flex items-center gap-1.5 transition-colors"
+                            >
+                                <ExternalLink size={14} />
+                                Buka Portal Guru
+                            </a>
+                        </div>
+                    </div>
+                )}
 
                 {/* Content */}
                 {loading ? (
@@ -930,7 +723,7 @@ export default function ExportPengawasPage() {
                                     <div>
                                         <h2 className="text-sm font-bold text-[var(--text-main)]">Daftar Pengawas</h2>
                                         <p className="text-xs text-[var(--text-muted)]">
-                                            Klik guru untuk melihat pratinjau atau langsung unduh PDF
+                                            Klik guru untuk pratinjau, salin link pribadi, atau unduh PDF
                                         </p>
                                     </div>
                                     <span className="badge badge-indigo">{filteredTeachers.length} Guru</span>
@@ -961,6 +754,7 @@ export default function ExportPengawasPage() {
                                         const isSelected = selectedTeacher?.id === t.id;
                                         const isDownloading = exporting === `download-${t.id}`;
                                         const isPreviewing = exporting === `preview-${t.id}`;
+                                        const isCopied = copiedKey === `teacher-${t.id}`;
                                         return (
                                             <div
                                                 key={t.id}
@@ -995,6 +789,23 @@ export default function ExportPengawasPage() {
                                                     className="flex items-center gap-1.5 shrink-0"
                                                     onClick={(e) => e.stopPropagation()}
                                                 >
+                                                    <button
+                                                        type="button"
+                                                        title="Salin Link Langsung Guru Ini"
+                                                        onClick={() =>
+                                                            handleCopyLink(
+                                                                `teacher-${t.id}`,
+                                                                buildPublicPortalUrl(t)
+                                                            )
+                                                        }
+                                                        className="p-1.5 rounded-lg border border-[var(--border)] bg-[var(--bg-surface)] text-[var(--text-muted)] hover:text-[var(--text-main)] transition-colors cursor-pointer"
+                                                    >
+                                                        {isCopied ? (
+                                                            <Check size={14} className="text-emerald-600" />
+                                                        ) : (
+                                                            <Link2 size={14} />
+                                                        )}
+                                                    </button>
                                                     <button
                                                         type="button"
                                                         title="Preview PDF"
@@ -1033,13 +844,39 @@ export default function ExportPengawasPage() {
                                     <div className="card-glass p-3.5 flex flex-wrap items-center justify-between gap-3">
                                         <div className="min-w-0">
                                             <p className="text-xs font-semibold text-[var(--text-main)] truncate">
-                                                File: <span className="font-mono text-emerald-700 dark:text-emerald-400">{buildTeacherPdfFilename(selectedTeacher.code, selectedTeacher.name)}</span>
+                                                File:{" "}
+                                                <span className="font-mono text-emerald-700 dark:text-emerald-400">
+                                                    {buildTeacherPdfFilename(selectedTeacher.code, selectedTeacher.name)}
+                                                </span>
                                             </p>
-                                            <p className="text-[11px] text-[var(--text-muted)]">
-                                                Ukuran A4 Portrait • Siap dibagikan ke masing-masing pengawas
+                                            <p className="text-[11px] text-[var(--text-muted)] truncate">
+                                                Link Guru:{" "}
+                                                <span className="font-mono">{buildPublicPortalUrl(selectedTeacher)}</span>
                                             </p>
                                         </div>
-                                        <div className="flex items-center gap-2">
+                                        <div className="flex flex-wrap items-center gap-2">
+                                            <button
+                                                type="button"
+                                                onClick={() =>
+                                                    handleCopyLink(
+                                                        `selected-${selectedTeacher.id}`,
+                                                        buildPublicPortalUrl(selectedTeacher)
+                                                    )
+                                                }
+                                                className="btn-secondary text-xs py-1.5 px-3"
+                                            >
+                                                {copiedKey === `selected-${selectedTeacher.id}` ? (
+                                                    <>
+                                                        <Check size={14} className="text-emerald-600" />
+                                                        Link Tersalin!
+                                                    </>
+                                                ) : (
+                                                    <>
+                                                        <Link2 size={14} />
+                                                        Salin Link Guru
+                                                    </>
+                                                )}
+                                            </button>
                                             <button
                                                 type="button"
                                                 onClick={() => handleExportSingleTeacherPDF(selectedTeacher, "preview")}
@@ -1064,7 +901,7 @@ export default function ExportPengawasPage() {
                                                 ) : (
                                                     <Download size={14} />
                                                 )}
-                                                Download PDF Guru Ini
+                                                Download PDF
                                             </button>
                                         </div>
                                     </div>
@@ -1073,18 +910,20 @@ export default function ExportPengawasPage() {
                                     <div className="bg-white text-slate-800 rounded-xl border border-[var(--border)] shadow-sm p-6 md:p-8">
                                         <p className="text-[11px] font-bold uppercase tracking-wide text-[#14532d]">
                                             {schoolNameUpper}
-                                            {examLabels.academicYear ? ` • TAHUN PELAJARAN ${examLabels.academicYear.toUpperCase()}` : ""}
+                                            {examLabels.academicYear
+                                                ? ` • TAHUN PELAJARAN ${examLabels.academicYear.toUpperCase()}`
+                                                : ""}
                                         </p>
                                         <h2 className="text-xl md:text-2xl font-bold text-[#14532d] mt-1 leading-tight">
                                             {examLabels.mainTitle}
                                         </h2>
                                         <p className="text-xs md:text-sm text-slate-600 mt-1">
-                                            {examLabels.semesterLabel} — Rekapitulasi Khusus Pengawas Kode {selectedTeacher.code}
+                                            {examLabels.semesterLabel} — Rekapitulasi Khusus Pengawas Kode{" "}
+                                            {selectedTeacher.code}
                                         </p>
 
                                         <div className="h-[2px] bg-[#14532d] my-4" />
 
-                                        {/* Kotak Identitas Pengawas */}
                                         <div className="rounded-lg bg-[#eef4f0] border border-[#d5e2d9] border-l-4 border-l-[#14532d] px-4 py-3.5 grid grid-cols-1 sm:grid-cols-12 gap-3 mb-5">
                                             <div className="sm:col-span-6">
                                                 <p className="text-[10px] font-bold uppercase tracking-wider text-[#4e6055]">
@@ -1112,7 +951,6 @@ export default function ExportPengawasPage() {
                                             </div>
                                         </div>
 
-                                        {/* Tabel Sesi Mengawas */}
                                         <div className="overflow-x-auto">
                                             <table className="w-full text-xs md:text-sm border-collapse">
                                                 <thead>
@@ -1151,10 +989,10 @@ export default function ExportPengawasPage() {
                                             </table>
                                         </div>
 
-                                        {/* Footer Dokumen */}
                                         <div className="mt-4 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
                                             <span>
-                                                Sumber: Jadwal Pengawas {examLabels.shortExamLabel} {schoolNameTitle} ({formatIndonesianShortDate(new Date())})
+                                                Sumber: Jadwal Pengawas {examLabels.shortExamLabel} {schoolNameTitle} (
+                                                {formatIndonesianShortDate(new Date())})
                                             </span>
                                             <span>Kepala: {headmasterDisplay}</span>
                                         </div>
@@ -1173,7 +1011,9 @@ export default function ExportPengawasPage() {
                             </div>
                             <div className="w-px h-10 bg-[var(--border)]" />
                             <div className="text-center">
-                                <p className="text-2xl font-bold text-[var(--text-main)]">{Object.keys(grouped).length}</p>
+                                <p className="text-2xl font-bold text-[var(--text-main)]">
+                                    {Object.keys(grouped).length}
+                                </p>
                                 <p className="text-xs text-[var(--text-muted)]">Hari Ujian</p>
                             </div>
                             <div className="w-px h-10 bg-[var(--border)]" />
@@ -1181,7 +1021,9 @@ export default function ExportPengawasPage() {
                                 {activeConfig && (
                                     <p className="text-sm text-[var(--text-main)] font-medium">{activeConfig.name}</p>
                                 )}
-                                <p className="text-xs text-[var(--text-muted)]">Klik Simpan PDF / Excel untuk mengunduh</p>
+                                <p className="text-xs text-[var(--text-muted)]">
+                                    Klik Simpan PDF / Excel untuk mengunduh
+                                </p>
                             </div>
                         </div>
 
